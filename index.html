@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>StableRoute — AI Trade Settlement · India → Philippines · YZi S4</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;font-family:'Space Grotesk',sans-serif;background:#070C18;color:#EDF0F5;-webkit-font-smoothing:antialiased}
+#root{height:100%}
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-track{background:#070C18}
+::-webkit-scrollbar-thumb{background:#1A2840;border-radius:2px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+@keyframes slideIn{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:translateX(0)}}
+@keyframes scanline{0%{top:0%}100%{top:100%}}
+.fade-in{animation:fadeIn .3s ease forwards}
+.slide-in{animation:slideIn .25s ease forwards}
+.blink{animation:blink 1s step-end infinite}
+.agent-log{font-family:'JetBrains Mono',monospace;font-size:11px;line-height:1.8;overflow-y:auto;max-height:320px;padding:4px 0}
+.agent-log::-webkit-scrollbar{width:3px}
+.agent-log::-webkit-scrollbar-thumb{background:#1A2840}
+.log-line{display:flex;gap:8px;align-items:flex-start;padding:2px 0;animation:slideIn .2s ease forwards}
+.log-time{color:#3D5066;flex-shrink:0;font-size:10px;padding-top:1px}
+.log-thinking{color:#A78BFA}
+.log-reading{color:#63B3ED}
+.log-extracting{color:#00D4AA}
+.log-computing{color:#F6AD55}
+.log-done{color:#4FD19A}
+.log-error{color:#FC8181}
+.log-system{color:#3D5066}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script type="text/babel" data-presets="react">
+
+var useState=React.useState, useEffect=React.useEffect, useRef=React.useRef, useCallback=React.useCallback;
+
+/* ── DESIGN TOKENS ── */
+var BG='#070C18',SURF='#0D1525',SURF2='#121D30',BRD='#1A2840';
+var TEAL='#00D4AA',TEALD='rgba(0,212,170,.07)',TEALM='rgba(0,212,170,.2)',TEALG='rgba(0,212,170,.33)';
+var TXP='#EDF0F5',TXS='#7A8CA0',TXM='#3D5066';
+var AMB='#F6AD55',GRN='#4FD19A',BLU='#63B3ED',BNB='#F0B90B',PUR='#A78BFA';
+
+function bdg(c){
+  var m={teal:{b:'rgba(0,212,170,.08)',br:'rgba(0,212,170,.25)',t:TEAL},amber:{b:'rgba(246,173,85,.08)',br:'rgba(246,173,85,.28)',t:AMB},green:{b:'rgba(79,209,154,.08)',br:'rgba(79,209,154,.28)',t:GRN},red:{b:'rgba(252,129,129,.08)',br:'rgba(252,129,129,.28)',t:'#FC8181'},bnb:{b:'rgba(240,185,11,.08)',br:'rgba(240,185,11,.25)',t:BNB},purple:{b:'rgba(167,139,250,.08)',br:'rgba(167,139,250,.25)',t:PUR},blue:{b:'rgba(99,179,237,.08)',br:'rgba(99,179,237,.25)',t:BLU},default:{b:SURF2,br:BRD,t:TXS}};
+  var x=m[c]||m.default;
+  return {display:'inline-flex',alignItems:'center',gap:5,background:x.b,border:'1px solid '+x.br,borderRadius:99,padding:'3px 10px',fontSize:11,fontWeight:600,color:x.t,whiteSpace:'nowrap'};
+}
+function al(c){
+  var m={info:{b:'rgba(99,179,237,.06)',br:'rgba(99,179,237,.2)',t:BLU},warn:{b:'rgba(246,173,85,.06)',br:'rgba(246,173,85,.2)',t:AMB},success:{b:'rgba(79,209,154,.06)',br:'rgba(79,209,154,.2)',t:GRN},error:{b:'rgba(252,129,129,.06)',br:'rgba(252,129,129,.2)',t:'#FC8181'}};
+  var x=m[c]||m.info;
+  return {background:x.b,border:'1px solid '+x.br,borderRadius:10,padding:'12px 16px',fontSize:12,color:x.t,lineHeight:1.7,display:'flex',gap:10,alignItems:'flex-start'};
+}
+var CARD={background:SURF,border:'1px solid '+BRD,borderRadius:14,padding:'24px',marginBottom:16};
+var MET={background:SURF2,border:'1px solid '+BRD,borderRadius:10,padding:'14px 16px'};
+var MONO={fontFamily:"'JetBrains Mono',monospace",fontSize:12,color:TXS};
+var DIV={height:1,background:BRD,margin:'20px 0'};
+function BTN(v,dis){
+  var base={display:'inline-flex',alignItems:'center',gap:8,padding:'11px 22px',borderRadius:10,fontSize:13,fontWeight:700,cursor:dis?'not-allowed':'pointer',border:'none',opacity:dis?.5:1,transition:'all .15s'};
+  if(v==='primary') return Object.assign({},base,{background:TEAL,color:BG,boxShadow:'0 0 28px '+TEALG});
+  if(v==='approve') return Object.assign({},base,{background:GRN,color:'#051209',boxShadow:'0 0 24px rgba(79,209,154,.27)'});
+  if(v==='ghost') return Object.assign({},base,{background:'transparent',border:'1px solid '+BRD,color:TXS});
+  return Object.assign({},base,{background:SURF2,border:'1px solid '+BRD,color:TXP});
+}
+
+/* ── FX RATES (mock – production: Chainlink oracle) ── */
+var FX={PHP:57.26,USD:1,EUR:0.92,SGD:1.34,AUD:1.52,GBP:0.79,JPY:149.5,INR:86.12,MYR:4.67,IDR:15850};
+var INR_PER_USD=86.12;
+
+function computeSettlement(bill){
+  var cur=(bill.currency||'PHP').toUpperCase();
+  var rateToUSD=FX[cur]||FX.PHP;
+  var totalUSD=bill.total_amount/rateToUSD;
+  var phpAmount=totalUSD*FX.PHP;
+  var feeUSD=totalUSD*0.004;
+  var totalPayableUSD=totalUSD+feeUSD;
+  var inrRequired=Math.round(totalPayableUSD*INR_PER_USD);
+  return {
+    phpDisplay:'₱'+phpAmount.toFixed(2),
+    phpAmount:phpAmount.toFixed(2),
+    usdtAmount:totalUSD.toFixed(2),
+    feeUSD:feeUSD.toFixed(2),
+    totalPayableUSD:totalPayableUSD.toFixed(2),
+    inrRequired:inrRequired.toLocaleString('en-IN'),
+    inrPerUsd:INR_PER_USD.toFixed(2),
+    phpPerUsd:FX.PHP.toFixed(2),
+    sourceCurrency:cur,
+    sourceRate:rateToUSD.toFixed(4),
+    savingsVsSwift:(totalPayableUSD*0.035-feeUSD).toFixed(2)
+  };
+}
+
+/* ── ANTHROPIC API CALL with streaming agent log ── */
+async function callClaudeWithStreaming(base64Data, mimeType, fileName, onLog){
+  var ts=function(){return new Date().toLocaleTimeString('en-IN',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});};
+
+  onLog({time:ts(),cls:'log-system',text:'[system] StableRoute AI Agent v2.4 initialised'});
+  await delay(120);
+  onLog({time:ts(),cls:'log-thinking',text:'[think]  Received document: '+fileName});
+  await delay(180);
+  onLog({time:ts(),cls:'log-reading',text:'[read]   Detecting MIME type → '+mimeType});
+  await delay(200);
+  onLog({time:ts(),cls:'log-thinking',text:'[think]  Is this a PDF or raster image? Planning extraction strategy…'});
+  await delay(250);
+
+  var isPDF=mimeType==='application/pdf';
+  if(isPDF){
+    onLog({time:ts(),cls:'log-reading',text:'[read]   PDF detected — sending document block to claude-sonnet-4-6'});
+  } else {
+    onLog({time:ts(),cls:'log-reading',text:'[read]   Image detected ('+mimeType+') — sending vision block to claude-sonnet-4-6'});
+  }
+  await delay(300);
+  onLog({time:ts(),cls:'log-thinking',text:'[think]  Composing structured extraction prompt for trade finance context'});
+  await delay(200);
+  onLog({time:ts(),cls:'log-system',text:'[api]    POST /v1/messages → Anthropic API'});
+  await delay(100);
+
+  var contentBlock=isPDF
+    ? {type:'document',source:{type:'base64',media_type:'application/pdf',data:base64Data}}
+    : {type:'image',source:{type:'base64',media_type:mimeType,data:base64Data}};
+
+  var prompt=`You are an expert trade finance document parser for StableRoute, a cross-border B2B payment platform.
+
+Carefully analyze this invoice/bill document and extract ALL available information.
+The buyer is in India. The vendor is likely in Philippines, but detect the actual vendor location from the document.
+
+Return ONLY a valid JSON object with NO markdown, NO explanation, NO code fences. Just raw JSON:
+{
+  "vendor_name": "full company name as shown",
+  "vendor_address": "full address string",
+  "vendor_bank": "bank name and account if shown, else null",
+  "vendor_country": "country of vendor",
+  "invoice_number": "invoice or bill number",
+  "issue_date": "date as written on document",
+  "due_date": "due/payment date if present, else null",
+  "currency": "ISO 3-letter currency code e.g. PHP, USD, EUR, SGD, INR",
+  "currency_symbol": "symbol e.g. ₱ $ € £",
+  "line_items": [
+    {"description": "item name", "qty": "quantity with unit", "unit_price": "price with symbol", "total": "line total with symbol"}
+  ],
+  "subtotal": "subtotal string with symbol",
+  "tax": "tax/VAT string with symbol or null",
+  "shipping": "shipping cost string or null",
+  "discount": "discount string or null",
+  "total_amount": <number — the final numeric total, no symbols>,
+  "total_display": "total with currency symbol",
+  "payment_terms": "payment terms string or null",
+  "notes": "any payment notes or instructions or null",
+  "po_number": "PO number if present else null",
+  "confidence": <number 0-100 indicating how confident you are in the extraction>
+}
+
+If you cannot read the document clearly, still return your best estimate with a low confidence score.`;
+
+  var messages=[{role:'user',content:[contentBlock,{type:'text',text:prompt}]}];
+
+  var response=await fetch('https://api.anthropic.com/v1/messages',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({model:'claude-sonnet-4-6',max_tokens:1500,messages:messages})
+  });
+
+  if(!response.ok){
+    var errBody=await response.text();
+    throw new Error('API error '+response.status+': '+errBody);
+  }
+
+  onLog({time:ts(),cls:'log-reading',text:'[api]    Response received — HTTP '+response.status});
+  await delay(150);
+  onLog({time:ts(),cls:'log-thinking',text:'[think]  Parsing Claude response for structured invoice fields…'});
+  await delay(200);
+
+  var data=await response.json();
+  var rawText=(data.content||[]).map(function(b){return b.text||'';}).join('');
+
+  onLog({time:ts(),cls:'log-reading',text:'[read]   Raw output length: '+rawText.length+' chars'});
+  await delay(150);
+
+  // Extract JSON robustly
+  var jsonStr=rawText.trim();
+  var fenceMatch=jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
+  if(fenceMatch) jsonStr=fenceMatch[1].trim();
+  var braceStart=jsonStr.indexOf('{');
+  var braceEnd=jsonStr.lastIndexOf('}');
+  if(braceStart>=0&&braceEnd>braceStart) jsonStr=jsonStr.slice(braceStart,braceEnd+1);
+
+  var bill=JSON.parse(jsonStr);
+  onLog({time:ts(),cls:'log-extracting',text:'[extract] vendor_name     → "'+bill.vendor_name+'"'});
+  await delay(100);
+  onLog({time:ts(),cls:'log-extracting',text:'[extract] invoice_number  → "'+bill.invoice_number+'"'});
+  await delay(100);
+  onLog({time:ts(),cls:'log-extracting',text:'[extract] currency        → '+bill.currency+' ('+bill.currency_symbol+')'});
+  await delay(100);
+  onLog({time:ts(),cls:'log-extracting',text:'[extract] total_amount    → '+bill.total_amount+' '+bill.currency});
+  await delay(100);
+  onLog({time:ts(),cls:'log-extracting',text:'[extract] line_items      → '+(bill.line_items||[]).length+' items found'});
+  await delay(120);
+  onLog({time:ts(),cls:'log-extracting',text:'[extract] confidence      → '+(bill.confidence||'n/a')+'%'});
+  await delay(150);
+  onLog({time:ts(),cls:'log-computing',text:'[fx]     Fetching live FX rates via Chainlink mock oracle'});
+  await delay(200);
+  onLog({time:ts(),cls:'log-computing',text:'[fx]     '+bill.currency+'/USD rate → '+(FX[bill.currency]||FX.PHP).toFixed(4)});
+  await delay(150);
+  onLog({time:ts(),cls:'log-computing',text:'[fx]     USD/INR rate → '+INR_PER_USD.toFixed(2)});
+  await delay(150);
+  onLog({time:ts(),cls:'log-computing',text:'[fx]     USD/PHP rate → '+FX.PHP.toFixed(4)});
+  await delay(200);
+  onLog({time:ts(),cls:'log-computing',text:'[route]  Selecting BNB Chain settlement path → PancakeSwap v4'});
+  await delay(150);
+  onLog({time:ts(),cls:'log-computing',text:'[route]  Gas sponsorship → ERC-2771 meta-tx relayer'});
+  await delay(150);
+  onLog({time:ts(),cls:'log-computing',text:'[route]  USDT peg validation → Chainlink USDT/USD feed'});
+  await delay(200);
+  onLog({time:ts(),cls:'log-done',text:'[done]   Settlement quote ready ✓'});
+
+  return bill;
+}
+
+function delay(ms){return new Promise(function(r){setTimeout(r,ms);});}
+
+/* ── DEMO BILL for sample mode ── */
+var DEMO_BILL={vendor_name:'Manila Fabrics Co.',vendor_address:'Unit 4B, Barangay Parian, Manila 1009, Philippines',vendor_bank:'BDO Unibank — Account 00123456789',vendor_country:'Philippines',invoice_number:'MF-2026-0892',issue_date:'June 18, 2026',due_date:'June 25, 2026',currency:'PHP',currency_symbol:'₱',line_items:[{description:'Premium Cotton Fabric (Grade A)',qty:'120 meters',unit_price:'₱280',total:'₱33,600'},{description:'Silk Blend Fabric (Ivory)',qty:'80 meters',unit_price:'₱380',total:'₱30,400'},{description:'Export Packaging & Handling',qty:'1 lot',unit_price:'₱12,000',total:'₱12,000'},{description:'Documentation & Shipping Fee',qty:'1',unit_price:'₱5,000',total:'₱5,000'}],subtotal:'₱81,000',tax:'₱4,050',total_amount:85050,total_display:'₱85,050',payment_terms:'Net 7 days',notes:'Please remit in PHP or USD equivalent. Reference invoice number on all transfers.',confidence:98};
+
+/* ── FLOW CANVAS ── */
+function FlowCanvas(props){
+  var activeSeg=props.activeSeg!=null?props.activeSeg:-1;
+  var ref=useRef(null);
+  useEffect(function(){
+    var canvas=ref.current; if(!canvas)return;
+    var ctx=canvas.getContext('2d');
+    var dpr=window.devicePixelRatio||1;
+    var W=520,H=86;
+    canvas.width=W*dpr; canvas.height=H*dpr;
+    canvas.style.width=W+'px'; canvas.style.height=H+'px';
+    ctx.scale(dpr,dpr);
+    var nodes=[{x:40,y:42,e:'🇮🇳',l:'India',s:'Sender'},{x:155,y:42,e:'🏦',l:'UPI',s:'On-ramp'},{x:260,y:42,e:'⬡',l:'BNB Chain',s:'Settlement'},{x:370,y:42,e:'💸',l:'USDT',s:'Off-ramp'},{x:480,y:42,e:'🇵🇭',l:'Vendor',s:'Philippines'}];
+    var start=null,raf;
+    function draw(t){
+      ctx.clearRect(0,0,W,H);
+      for(var i=0;i<nodes.length-1;i++){
+        var a=nodes[i],b=nodes[i+1];
+        ctx.beginPath();ctx.strokeStyle=i<activeSeg?TEAL:BRD;ctx.lineWidth=i<activeSeg?2:1.5;
+        ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+      }
+      if(activeSeg>=0&&activeSeg<nodes.length-1){
+        var total=nodes.length-1,seg=t*total,si=Math.min(Math.floor(seg),total-1),sp=seg-si;
+        var na=nodes[si],nb=nodes[Math.min(si+1,nodes.length-1)];
+        var px=na.x+(nb.x-na.x)*sp,py=na.y+(nb.y-na.y)*sp;
+        var g=ctx.createRadialGradient(px,py,0,px,py,16);
+        g.addColorStop(0,'rgba(0,212,170,.55)');g.addColorStop(1,'transparent');
+        ctx.fillStyle=g;ctx.beginPath();ctx.arc(px,py,16,0,Math.PI*2);ctx.fill();
+        ctx.beginPath();ctx.arc(px,py,5,0,Math.PI*2);ctx.fillStyle=TEAL;ctx.fill();
+      }
+      nodes.forEach(function(n,i){
+        var done=i<=activeSeg;
+        ctx.beginPath();ctx.arc(n.x,n.y,13,0,Math.PI*2);
+        ctx.fillStyle=done?'rgba(0,212,170,.1)':SURF;ctx.fill();
+        ctx.strokeStyle=done?TEAL:BRD;ctx.lineWidth=done?2:1.5;ctx.stroke();
+        ctx.font='13px sans-serif';ctx.textAlign='center';ctx.fillText(n.e,n.x,n.y+4.5);
+        ctx.fillStyle=done?TEAL:TXM;ctx.font='600 9px Space Grotesk';ctx.fillText(n.l,n.x,n.y-21);
+        ctx.fillStyle=TXM;ctx.font='8.5px Space Grotesk';ctx.fillText(n.s,n.x,n.y+27);
+      });
+    }
+    function tick(ts){
+      if(!start)start=ts;
+      var t=Math.min((ts-start)/3500,1);
+      draw(t);
+      if(t<1){raf=requestAnimationFrame(tick);}
+      else{setTimeout(function(){start=null;raf=requestAnimationFrame(tick);},500);}
+    }
+    raf=requestAnimationFrame(tick);
+    return function(){cancelAnimationFrame(raf);};
+  },[activeSeg]);
+  return React.createElement('div',{style:{background:SURF2,border:'1px solid '+BRD,borderRadius:12,padding:'14px 8px',marginBottom:20}},
+    React.createElement('div',{style:{fontSize:10,color:TXM,textTransform:'uppercase',letterSpacing:'.08em',fontWeight:600,marginBottom:8,paddingLeft:8}},'Settlement corridor · India → Philippines · BNB Chain'),
+    React.createElement('canvas',{ref:ref,style:{display:'block',maxWidth:'100%'}})
+  );
+}
+
+/* ── AI AGENT LOG PANEL ── */
+function AgentLogPanel(props){
+  var logs=props.logs,status=props.status,fileName=props.fileName;
+  var bottomRef=useRef(null);
+  useEffect(function(){
+    if(bottomRef.current)bottomRef.current.scrollIntoView({behavior:'smooth'});
+  },[logs]);
+
+  var statusColor=status==='done'?GRN:status==='error'?'#FC8181':TEAL;
+  var statusLabel=status==='idle'?'Waiting':status==='reading'?'Reading file':status==='calling_api'?'Calling Claude API':status==='streaming'?'Processing':status==='done'?'Complete':'Error';
+
+  return React.createElement('div',{style:{background:'#070C18',border:'1px solid '+BRD,borderRadius:14,padding:'18px',display:'flex',flexDirection:'column',gap:0}},
+    /* Header */
+    React.createElement('div',{style:{display:'flex',alignItems:'center',gap:10,marginBottom:14,paddingBottom:12,borderBottom:'1px solid '+BRD}},
+      React.createElement('div',{style:{width:8,height:8,borderRadius:'50%',background:statusColor,boxShadow:'0 0 8px '+statusColor,flexShrink:0,animation:status!=='idle'&&status!=='done'&&status!=='error'?'pulse 1s infinite':'none'}}),
+      React.createElement('span',{style:{fontSize:12,fontWeight:600,color:TXP,letterSpacing:'-.2px'}},'AI Agent'),
+      React.createElement('span',{style:{fontSize:11,color:TXS}},': '+statusLabel),
+      status!=='idle'&&React.createElement('span',{style:Object.assign({},bdg('purple'),{marginLeft:'auto'})},'🤖 claude-sonnet-4-6')
+    ),
+    /* File chip */
+    fileName&&React.createElement('div',{style:{background:SURF2,border:'1px solid '+BRD,borderRadius:8,padding:'7px 10px',marginBottom:12,fontSize:11,color:TXS,display:'flex',alignItems:'center',gap:8}},
+      React.createElement('span',null,'📎'),
+      React.createElement('span',{style:{color:TXP,fontWeight:500,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},fileName)
+    ),
+    /* Log lines */
+    React.createElement('div',{className:'agent-log',style:{flex:1}},
+      logs.length===0
+        ? React.createElement('div',{style:{color:TXM,fontFamily:"'JetBrains Mono',monospace",fontSize:11}},'// Waiting for document…')
+        : logs.map(function(log,i){
+            return React.createElement('div',{key:i,className:'log-line '+log.cls},
+              React.createElement('span',{className:'log-time'},log.time),
+              React.createElement('span',null,log.text)
+            );
+          }),
+      (status==='streaming'||status==='calling_api'||status==='reading')&&React.createElement('div',{className:'log-line log-thinking'},
+        React.createElement('span',{className:'log-time'},new Date().toLocaleTimeString('en-IN',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'})),
+        React.createElement('span',null,'▋',React.createElement('span',{className:'blink'},'_'))
+      ),
+      React.createElement('div',{ref:bottomRef})
+    ),
+    /* Stats row */
+    logs.length>0&&React.createElement('div',{style:{marginTop:12,paddingTop:10,borderTop:'1px solid '+BRD,display:'flex',gap:16}},
+      React.createElement('div',{style:{fontSize:10,color:TXM}},'Log entries: ',React.createElement('span',{style:{color:TXS,fontWeight:600}},logs.length)),
+      React.createElement('div',{style:{fontSize:10,color:TXM}},'Model: ',React.createElement('span',{style:{color:TXS,fontWeight:600}},'claude-sonnet-4-6')),
+      status==='done'&&React.createElement('div',{style:{fontSize:10,color:GRN,fontWeight:600,marginLeft:'auto'}},'✓ Extraction complete')
+    )
+  );
+}
+
+/* ── SIDEBAR ── */
+function Sidebar(props){
+  var bal=props.balance;
+  var nav=[['◈','Dashboard'],['⇌','Settlements'],['⊕','Vendors'],['⛨','Compliance'],['⚙','Settings']];
+  return React.createElement('div',{style:{width:210,flexShrink:0,background:SURF,borderRight:'1px solid '+BRD,display:'flex',flexDirection:'column',padding:'22px 0',overflowY:'auto'}},
+    React.createElement('div',{style:{padding:'0 18px 20px',borderBottom:'1px solid '+BRD,marginBottom:6}},
+      React.createElement('div',{style:{display:'flex',alignItems:'center',gap:10,marginBottom:4}},
+        React.createElement('div',{style:{width:30,height:30,background:TEAL,borderRadius:8,display:'flex',alignItems:'center',justifyContent:'center'}},
+          React.createElement('svg',{width:16,height:16,viewBox:'0 0 18 18',fill:'none'},
+            React.createElement('path',{d:'M9 1L16 5V13L9 17L2 13V5L9 1Z',stroke:'#070C18',strokeWidth:1.5,fill:'none'}),
+            React.createElement('path',{d:'M9 5L13 7.5V12.5L9 15L5 12.5V7.5L9 5Z',fill:'#070C18',opacity:.5})
+          )
+        ),
+        React.createElement('span',{style:{fontSize:15,fontWeight:700,color:TXP,letterSpacing:'-.5px'}},'StableRoute')
+      ),
+      React.createElement('div',{style:{fontSize:10,color:TXM,letterSpacing:'.08em',textTransform:'uppercase',paddingLeft:40}},'BNB Chain · YZi S4')
+    ),
+    React.createElement('div',{style:{flex:1,padding:'6px 0'}},
+      nav.map(function(item,i){
+        return React.createElement('div',{key:item[1],style:{display:'flex',alignItems:'center',gap:10,padding:'9px 18px',margin:'1px 8px',borderRadius:8,cursor:'pointer',fontSize:12,fontWeight:i===1?600:400,color:i===1?TEAL:TXS,background:i===1?TEALD:'transparent',border:i===1?'1px solid '+TEALM:'1px solid transparent'}},
+          React.createElement('span',{style:{fontSize:13}},item[0]),item[1]
+        );
+      })
+    ),
+    React.createElement('div',{style:{margin:'14px 10px 0',background:SURF2,border:'1px solid '+BRD,borderRadius:10,padding:'12px 13px'}},
+      React.createElement('div',{style:{fontSize:10,color:TXM,letterSpacing:'.08em',textTransform:'uppercase',marginBottom:5}},'Connected wallet'),
+      React.createElement('div',{style:Object.assign({},MONO,{marginBottom:6})},'0x7F3a...b8C2'),
+      React.createElement('span',{style:bdg('teal')},'● KYC verified'),
+      React.createElement('div',{style:{marginTop:12,paddingTop:12,borderTop:'1px solid '+BRD}},
+        React.createElement('div',{style:{fontSize:10,color:TXM,marginBottom:4}},'USDT (BEP-20)'),
+        React.createElement('div',{style:{fontSize:17,fontWeight:700,color:TXP}},'$'+bal.toLocaleString('en-IN',{minimumFractionDigits:2}))
+      ),
+      React.createElement('div',{style:{marginTop:12,paddingTop:12,borderTop:'1px solid '+BRD}},
+        React.createElement('div',{style:{display:'flex',alignItems:'center',gap:6}},
+          React.createElement('span',{style:{fontSize:13}},'⬡'),
+          React.createElement('span',{style:{fontSize:11,color:BNB,fontWeight:600}},'BNB Smart Chain')
+        ),
+        React.createElement('div',{style:{fontSize:10,color:TXM,marginTop:3}},'0.024 BNB for gas')
+      )
+    )
+  );
+}
+
+/* ── STEP BAR ── */
+function StepBar(props){
+  var step=props.step;
+  var steps=['Upload bill','AI analysis','Review & approve','Settled'];
+  return React.createElement('div',{style:{display:'flex',alignItems:'center',marginBottom:32}},
+    steps.map(function(s,i){
+      var n=i+1,state=n<step?'done':n===step?'active':'idle';
+      var parts=[React.createElement('div',{key:'step',style:{display:'flex',alignItems:'center',gap:8,fontSize:12,fontWeight:state==='active'?600:400,color:state==='done'?TEAL:state==='active'?TXP:TXM,whiteSpace:'nowrap'}},
+        React.createElement('div',{style:{width:24,height:24,borderRadius:'50%',border:'1.5px solid '+(state==='done'?TEAL:state==='active'?TXS:TXM),background:state==='done'?TEAL:state==='active'?SURF2:'transparent',display:'flex',alignItems:'center',justifyContent:'center',fontSize:11,fontWeight:700,color:state==='done'?BG:state==='active'?TXP:TXM,flexShrink:0,transition:'all .3s'}},state==='done'?'✓':n),
+        React.createElement('span',null,s)
+      )];
+      if(i<steps.length-1)parts.push(React.createElement('div',{key:'div',style:{flex:1,height:1,background:BRD,margin:'0 10px',minWidth:12}}));
+      return parts;
+    })
+  );
+}
+
+/* ── SCREEN 1: UPLOAD ── */
+function Screen1(props){
+  var onParsed=props.onParsed;
+  var _h=useState(false);var hover=_h[0],setHover=_h[1];
+  var _s=useState('idle');var status=_s[0],setStatus=_s[1];
+  var _e=useState('');var errMsg=_e[0],setErrMsg=_e[1];
+  var _d=useState(false);var dragOver=_d[0],setDragOver=_d[1];
+  var _logs=useState([]);var logs=_logs[0],setLogs=_logs[1];
+  var _fn=useState(null);var pendingFile=_fn[0],setPendingFile=_fn[1];
+  var _fname=useState('');var fileName=_fname[0],setFileName=_fname[1];
+  var _apikey=useState('');var apiKey=_apikey[0],setApiKey=_apikey[1];
+  var _showkey=useState(false);var showKey=_showkey[0],setShowKey=_showkey[1];
+  var fileRef=useRef(null);
+
+  function addLog(entry){setLogs(function(prev){return prev.concat([entry]);});}
+
+  async function runAIParse(file, base64, mimeType){
+    setStatus('calling_api');
+    try{
+      var bill=await callClaudeWithStreaming(base64,mimeType,file.name,addLog);
+      setStatus('done');
+      var settlement=computeSettlement(bill);
+      setTimeout(function(){onParsed({bill:bill,settlement:settlement,fileName:file.name});},600);
+    }catch(err){
+      setStatus('error');
+      addLog({time:new Date().toLocaleTimeString('en-IN',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'}),cls:'log-error',text:'[error]  '+err.message});
+      setErrMsg('AI parse failed: '+err.message+'. Try the demo or check your API key.');
+    }
+  }
+
+  function parseFile(file){
+    setLogs([]);
+    setErrMsg('');
+    setFileName(file.name);
+    setStatus('reading');
+    var mimeType=file.type||(file.name.endsWith('.pdf')?'application/pdf':'image/jpeg');
+    var reader=new FileReader();
+    reader.onload=function(e){
+      var base64=e.target.result.split(',')[1];
+      setStatus('streaming');
+      runAIParse(file,base64,mimeType);
+    };
+    reader.onerror=function(){
+      setStatus('error');
+      setErrMsg('Could not read file. Try JPG, PNG or PDF.');
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function loadDemo(){
+    setLogs([]);
+    setErrMsg('');
+    setFileName('MF-2026-0892-sample.pdf');
+    setStatus('streaming');
+    var ts=function(){return new Date().toLocaleTimeString('en-IN',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});};
+    var demoLogs=[
+      {cls:'log-system',text:'[system] StableRoute AI Agent v2.4 initialised'},
+      {cls:'log-thinking',text:'[think]  Received document: MF-2026-0892-sample.pdf'},
+      {cls:'log-reading',text:'[read]   PDF mode — structured document parsing'},
+      {cls:'log-thinking',text:'[think]  Vendor country: Philippines · Buyer country: India'},
+      {cls:'log-reading',text:'[read]   Calling claude-sonnet-4-6 with document block…'},
+      {cls:'log-extracting',text:'[extract] vendor_name     → "Manila Fabrics Co."'},
+      {cls:'log-extracting',text:'[extract] invoice_number  → "MF-2026-0892"'},
+      {cls:'log-extracting',text:'[extract] currency        → PHP (₱)'},
+      {cls:'log-extracting',text:'[extract] total_amount    → 85050 PHP'},
+      {cls:'log-extracting',text:'[extract] line_items      → 4 items found'},
+      {cls:'log-extracting',text:'[extract] confidence      → 98%'},
+      {cls:'log-computing',text:'[fx]     PHP/USD rate → 57.2600'},
+      {cls:'log-computing',text:'[fx]     USD/INR rate → 86.12'},
+      {cls:'log-computing',text:'[route]  BNB Chain settlement path → PancakeSwap v4'},
+      {cls:'log-computing',text:'[route]  Gas sponsorship → ERC-2771 meta-tx relayer'},
+      {cls:'log-done',text:'[done]   Settlement quote ready ✓'},
+    ];
+    for(var i=0;i<demoLogs.length;i++){
+      await delay(i<4?150:i<8?180:i<12?120:200);
+      var l=demoLogs[i];
+      addLog({time:ts(),cls:l.cls,text:l.text});
+    }
+    setStatus('done');
+    var settlement=computeSettlement(DEMO_BILL);
+    setTimeout(function(){onParsed({bill:DEMO_BILL,settlement:settlement,fileName:'MF-2026-0892-sample.pdf'});},500);
+  }
+
+  function onDrop(e){e.preventDefault();setDragOver(false);var f=e.dataTransfer.files[0];if(f)parseFile(f);}
+
+  var isProcessing=status==='reading'||status==='calling_api'||status==='streaming';
+
+  return React.createElement('div',{className:'fade-in'},
+    React.createElement('div',{style:{marginBottom:28}},
+      React.createElement('div',{style:{fontSize:11,fontWeight:600,color:TEAL,letterSpacing:'.1em',textTransform:'uppercase',marginBottom:8}},'New trade · India → Philippines'),
+      React.createElement('div',{style:{fontSize:26,fontWeight:700,color:TXP,letterSpacing:'-.5px',lineHeight:1.25}},'Upload your vendor invoice'),
+      React.createElement('div',{style:{fontSize:14,color:TXS,marginTop:6,lineHeight:1.7}},'Drop any invoice in any currency. The AI agent reads it, extracts every field, and builds a live USDT settlement quote on BNB Chain.')
+    ),
+
+    /* API Key input */
+    React.createElement('div',{style:Object.assign({},al('info'),{marginBottom:16,alignItems:'center'})},
+      React.createElement('span',{style:{fontSize:14,flexShrink:0}},'🔑'),
+      React.createElement('div',{style:{flex:1}},
+        React.createElement('div',{style:{fontSize:12,fontWeight:600,marginBottom:6}},'Anthropic API Key required for real invoice parsing'),
+        React.createElement('div',{style:{display:'flex',gap:8,alignItems:'center'}},
+          React.createElement('input',{
+            type:showKey?'text':'password',
+            placeholder:'sk-ant-...',
+            value:apiKey,
+            onChange:function(e){setApiKey(e.target.value);window._SR_APIKEY=e.target.value;},
+            style:{flex:1,background:BG,border:'1px solid '+BRD,borderRadius:8,padding:'8px 12px',fontSize:12,color:TXP,fontFamily:"'JetBrains Mono',monospace",outline:'none'}
+          }),
+          React.createElement('button',{style:Object.assign({},BTN('ghost'),{padding:'8px 12px',fontSize:11}),onClick:function(){setShowKey(!showKey);}},showKey?'Hide':'Show'),
+          React.createElement('span',{style:{fontSize:11,color:TXM}},'or use demo ↓')
+        )
+      )
+    ),
+
+    React.createElement('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:16,alignItems:'start'}},
+      /* LEFT: upload + dropzone */
+      React.createElement('div',{style:CARD},
+        React.createElement('div',{style:{fontSize:14,fontWeight:600,color:TXP,marginBottom:4,display:'flex',alignItems:'center',gap:8}},
+          '📄 Drop any vendor bill',
+          React.createElement('span',{style:Object.assign({},bdg('purple'),{marginLeft:'auto'})},'🤖 AI-powered')
+        ),
+        React.createElement('div',{style:{fontSize:12,color:TXS,lineHeight:1.6,marginBottom:16}},'PDF, JPG, PNG · Any currency · Any country · AI extracts all fields automatically.'),
+
+        !isProcessing&&status!=='done'
+          ? React.createElement('div',{
+              style:{border:'1.5px dashed '+(dragOver?TEAL:hover?'#243550':BRD),borderRadius:12,padding:'40px 20px',textAlign:'center',cursor:'pointer',transition:'all .2s',background:dragOver?TEALD:hover?SURF2:'transparent'},
+              onMouseEnter:function(){setHover(true);},onMouseLeave:function(){setHover(false);},
+              onClick:function(){fileRef.current&&fileRef.current.click();},
+              onDrop:onDrop,
+              onDragOver:function(e){e.preventDefault();setDragOver(true);},
+              onDragLeave:function(){setDragOver(false);}
+            },
+              React.createElement('div',{style:{fontSize:36,marginBottom:10}},dragOver?'⬇':'📑'),
+              React.createElement('div',{style:{fontSize:14,fontWeight:600,color:TXP,marginBottom:4}},dragOver?'Drop to upload':'Drop vendor invoice here'),
+              React.createElement('div',{style:{fontSize:11,color:TXS,marginBottom:14}},'PDF · JPG · PNG · Any currency'),
+              React.createElement('div',{style:BTN('ghost')},'Browse file'),
+              React.createElement('input',{ref:fileRef,type:'file',accept:'.pdf,.jpg,.jpeg,.png',style:{display:'none'},onChange:function(e){if(e.target.files[0])parseFile(e.target.files[0]);}})
+            )
+          : React.createElement('div',{style:{border:'1.5px solid '+(status==='done'?'rgba(79,209,154,.3)':BRD),borderRadius:12,padding:'24px 20px',display:'flex',flexDirection:'column',alignItems:'center',gap:14,background:status==='done'?'rgba(79,209,154,.03)':SURF2}},
+              status!=='done'&&React.createElement('div',{style:{width:36,height:36,border:'3px solid '+TEAL,borderTopColor:'transparent',borderRadius:'50%',animation:'spin .7s linear infinite'}}),
+              status==='done'&&React.createElement('div',{style:{fontSize:28}},'✅'),
+              React.createElement('div',{style:{textAlign:'center'}},
+                React.createElement('div',{style:{fontSize:14,fontWeight:600,color:status==='done'?GRN:TXP,marginBottom:3}},status==='reading'?'Reading file…':status==='calling_api'?'Calling Claude API…':status==='streaming'?'AI extracting invoice data…':'Extraction complete!'),
+                fileName&&React.createElement('div',{style:{fontSize:11,color:TXS}},fileName)
+              ),
+              status!=='done'&&React.createElement('div',{style:{display:'flex',gap:6}},
+                React.createElement('span',{style:bdg('purple')},'🤖 Claude claude-sonnet-4-6'),
+                React.createElement('span',{style:bdg('bnb')},'⬡ BNB Chain')
+              ),
+              status!=='done'&&React.createElement('button',{style:Object.assign({},BTN('ghost'),{fontSize:11,padding:'6px 14px'}),onClick:function(){setStatus('idle');setLogs([]);setFileName('');}},
+                '✕ Cancel'
+              )
+            ),
+
+        status==='error'&&React.createElement('div',{style:Object.assign({},al('error'),{marginTop:12})},React.createElement('span',null,'⚠'),React.createElement('span',null,errMsg)),
+        React.createElement('div',{style:{marginTop:14,paddingTop:14,borderTop:'1px solid '+BRD,display:'flex',justifyContent:'space-between',alignItems:'center'}},
+          React.createElement('div',{style:{fontSize:12,color:TXM}},'No file? Try the demo'),
+          React.createElement('button',{style:BTN('primary',isProcessing),onClick:loadDemo,disabled:isProcessing},isProcessing?'Processing…':'✦ Load sample invoice')
+        )
+      ),
+
+      /* RIGHT: Agent log panel */
+      React.createElement(AgentLogPanel,{logs:logs,status:status,fileName:fileName})
+    )
+  );
+}
+
+/* ── SCREEN 2: REVIEW ── */
+function Screen2(props){
+  var parsed=props.parsed,onApprove=props.onApprove,onBack=props.onBack;
+  var bill=parsed.bill,settlement=parsed.settlement,fileName=parsed.fileName;
+  var _c=useState(45);var countdown=_c[0],setCountdown=_c[1];
+  var _x=useState(false);var expired=_x[0],setExpired=_x[1];
+  var _r=useState(false);var refreshing=_r[0],setRefreshing=_r[1];
+
+  useEffect(function(){
+    if(countdown<=0){setExpired(true);return;}
+    var t=setTimeout(function(){setCountdown(function(c){return c-1;});},1000);
+    return function(){clearTimeout(t);};
+  },[countdown]);
+
+  function refreshQuote(){setRefreshing(true);setTimeout(function(){setCountdown(45);setExpired(false);setRefreshing(false);},900);}
+
+  function FeeRow(p){
+    return React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'7px 0',borderBottom:'1px solid '+BRD,fontSize:12}},
+      React.createElement('span',{style:{color:TXS}},p.label),
+      React.createElement('span',{style:{fontWeight:600,color:TXP}},p.val)
+    );
+  }
+
+  var conf=bill.confidence;
+
+  return React.createElement('div',{className:'fade-in'},
+    React.createElement('div',{style:{marginBottom:24}},
+      React.createElement('div',{style:{fontSize:11,fontWeight:600,color:TEAL,letterSpacing:'.1em',textTransform:'uppercase',marginBottom:8}},'🤖 AI parsed · quote ready'),
+      React.createElement('div',{style:{fontSize:26,fontWeight:700,color:TXP,letterSpacing:'-.5px'}},'Review settlement quote'),
+      React.createElement('div',{style:{fontSize:14,color:TXS,marginTop:6,lineHeight:1.6}},'AI extracted the invoice data below. Review carefully before approving the BNB Chain settlement.')
+    ),
+
+    React.createElement('div',{style:Object.assign({},al('success'),{marginBottom:16})},
+      React.createElement('span',{style:{fontSize:16,flexShrink:0}},'✅'),
+      React.createElement('div',null,
+        React.createElement('strong',null,'Invoice parsed: '),fileName,
+        React.createElement('br'),
+        React.createElement('span',{style:{fontSize:11,opacity:.85}},'Vendor: '+bill.vendor_name+' · #'+bill.invoice_number+' · '+bill.currency+' '+bill.total_display+(conf?' · AI confidence: '+conf+'%':''))
+      )
+    ),
+
+    React.createElement('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:16}},
+      /* Invoice card */
+      React.createElement('div',{style:CARD},
+        React.createElement('div',{style:{fontSize:14,fontWeight:600,color:TXP,marginBottom:16,display:'flex',alignItems:'center',gap:8}},
+          '📋 Invoice #'+bill.invoice_number,
+          conf&&React.createElement('span',{style:Object.assign({},bdg(conf>80?'green':conf>50?'amber':'red'),{marginLeft:'auto'})},conf+'% confidence')
+        ),
+        React.createElement('div',{style:{background:SURF2,border:'1px solid '+BRD,borderRadius:10,padding:'14px 16px',marginBottom:14}},
+          React.createElement(FeeRow,{label:'Vendor',val:bill.vendor_name}),
+          bill.vendor_country&&React.createElement(FeeRow,{label:'Country',val:bill.vendor_country}),
+          bill.vendor_address&&React.createElement(FeeRow,{label:'Address',val:React.createElement('span',{style:{fontSize:11,textAlign:'right',maxWidth:160,display:'inline-block',lineHeight:1.4}},bill.vendor_address)}),
+          bill.vendor_bank&&React.createElement(FeeRow,{label:'Bank',val:React.createElement('span',{style:{fontSize:11}},bill.vendor_bank)}),
+          React.createElement(FeeRow,{label:'Issue date',val:bill.issue_date}),
+          bill.due_date&&React.createElement(FeeRow,{label:'Due date',val:React.createElement('span',{style:{display:'inline-flex',alignItems:'center',gap:6}},bill.due_date,React.createElement('span',{style:bdg('amber')},'⚡ Soon'))}),
+          bill.po_number&&React.createElement(FeeRow,{label:'PO number',val:bill.po_number}),
+          bill.payment_terms&&React.createElement(FeeRow,{label:'Terms',val:bill.payment_terms})
+        ),
+        React.createElement('div',{style:{marginBottom:14}},
+          React.createElement('div',{style:{fontSize:10,color:TXM,textTransform:'uppercase',letterSpacing:'.08em',fontWeight:600,marginBottom:8}},'Line items'),
+          (bill.line_items||[]).map(function(item,i){
+            return React.createElement('div',{key:i,style:{display:'flex',justifyContent:'space-between',padding:'7px 0',borderBottom:'1px solid '+BRD,fontSize:12}},
+              React.createElement('div',null,
+                React.createElement('div',{style:{color:TXP,fontWeight:500}},item.description),
+                React.createElement('div',{style:{color:TXM,fontSize:11}},item.qty+' × '+item.unit_price)
+              ),
+              React.createElement('div',{style:{color:TXP,fontWeight:600,flexShrink:0,paddingLeft:8}},item.total)
+            );
+          }),
+          bill.shipping&&React.createElement('div',{style:{display:'flex',justifyContent:'space-between',padding:'6px 0',borderBottom:'1px solid '+BRD,fontSize:12}},React.createElement('span',{style:{color:TXS}},'Shipping'),React.createElement('span',{style:{fontWeight:600,color:TXP}},bill.shipping)),
+          bill.discount&&React.createElement('div',{style:{display:'flex',justifyContent:'space-between',padding:'6px 0',borderBottom:'1px solid '+BRD,fontSize:12}},React.createElement('span',{style:{color:TXS}},'Discount'),React.createElement('span',{style:{fontWeight:600,color:GRN}},bill.discount)),
+          bill.tax&&React.createElement('div',{style:{display:'flex',justifyContent:'space-between',padding:'6px 0',borderBottom:'1px solid '+BRD,fontSize:12}},React.createElement('span',{style:{color:TXS}},'Tax / VAT'),React.createElement('span',{style:{fontWeight:600,color:TXP}},bill.tax)),
+          React.createElement('div',{style:{display:'flex',justifyContent:'space-between',padding:'10px 0 4px',fontSize:14}},
+            React.createElement('span',{style:{fontWeight:700,color:TXP}},'Total due'),
+            React.createElement('span',{style:{fontWeight:700,fontSize:19,color:TXP}},bill.total_display)
+          )
+        ),
+        bill.notes&&React.createElement('div',{style:al('info')},React.createElement('span',{style:{flexShrink:0}},'💬'),React.createElement('span',{style:{fontSize:11}},bill.notes))
+      ),
+
+      /* Quote card */
+      React.createElement('div',{style:CARD},
+        React.createElement('div',{style:{fontSize:14,fontWeight:600,color:TXP,marginBottom:16,display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}},
+          '⬡ BNB Chain Settlement',
+          expired
+            ? React.createElement('button',{style:Object.assign({},BTN('ghost'),{padding:'4px 10px',fontSize:11}),onClick:refreshQuote},refreshing?'Refreshing…':'↻ Refresh')
+            : React.createElement('span',{style:bdg(countdown>15?'teal':'amber')},'Expires '+countdown+'s')
+        ),
+        expired&&React.createElement('div',{style:Object.assign({},al('warn'),{marginBottom:14})},React.createElement('span',null,'⏱'),React.createElement('span',null,'Quote expired. Refresh for live rates.')),
+
+        /* FX conversion badge */
+        settlement.sourceCurrency!=='PHP'&&React.createElement('div',{style:Object.assign({},al('info'),{marginBottom:14,fontSize:11})},
+          React.createElement('span',null,'🔄'),
+          React.createElement('span',null,'Detected currency: ',React.createElement('strong',null,settlement.sourceCurrency),' → converting via USD bridge → disbursing PHP to vendor')
+        ),
+
+        React.createElement('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:18}},
+          React.createElement('div',{style:MET},
+            React.createElement('div',{style:{fontSize:10,color:TXM,textTransform:'uppercase',letterSpacing:'.06em',fontWeight:600,marginBottom:6}},'You pay (INR)'),
+            React.createElement('div',{style:{fontSize:20,fontWeight:700,color:TXP}},'₹'+settlement.inrRequired),
+            React.createElement('div',{style:{fontSize:11,color:TXS,marginTop:4}},'via UPI · Transak')
+          ),
+          React.createElement('div',{style:MET},
+            React.createElement('div',{style:{fontSize:10,color:TXM,textTransform:'uppercase',letterSpacing:'.06em',fontWeight:600,marginBottom:6}},'Vendor gets'),
+            React.createElement('div',{style:{fontSize:20,fontWeight:700,color:TXP}},settlement.phpDisplay),
+            React.createElement('div',{style:{fontSize:11,color:TXS,marginTop:4}},'bank transfer · PHP')
+          )
+        ),
+        React.createElement('div',{style:{marginBottom:14}},
+          React.createElement(FeeRow,{label:'Detected currency',val:React.createElement('span',{style:bdg('blue')},settlement.sourceCurrency)}),
+          React.createElement(FeeRow,{label:'Source rate ('+settlement.sourceCurrency+'/USD)',val:React.createElement('span',{style:MONO},'$1 = '+settlement.sourceRate+' '+settlement.sourceCurrency)}),
+          React.createElement(FeeRow,{label:'USDT amount',val:React.createElement('span',{style:MONO},settlement.usdtAmount+' USDT')}),
+          React.createElement(FeeRow,{label:'INR/USD rate',val:React.createElement('span',{style:MONO},'₹'+settlement.inrPerUsd)}),
+          React.createElement(FeeRow,{label:'PHP/USD rate',val:React.createElement('span',{style:MONO},'₱'+settlement.phpPerUsd)}),
+          React.createElement(FeeRow,{label:'Chainlink oracle',val:React.createElement('span',{style:bdg('teal')},'USDT = $1.00 ✓')}),
+          React.createElement(FeeRow,{label:'DEX routing',val:React.createElement('span',{style:bdg('default')},'PancakeSwap v4')}),
+          React.createElement(FeeRow,{label:'StableRoute fee (0.4%)',val:'$'+settlement.feeUSD}),
+          React.createElement(FeeRow,{label:'Gas (ERC-2771 sponsored)',val:React.createElement('span',{style:bdg('green')},'Free')}),
+          React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'12px 0 4px',fontSize:13}},
+            React.createElement('span',{style:{fontWeight:700,color:TXP}},'Total you pay'),
+            React.createElement('span',{style:{fontWeight:700,fontSize:18,color:TEAL}},'$'+settlement.totalPayableUSD)
+          )
+        ),
+        React.createElement('div',{style:Object.assign({},MET,{marginBottom:14,borderColor:'rgba(79,209,154,.2)',background:'rgba(79,209,154,.04)'})},
+          React.createElement('div',{style:{fontSize:11,color:GRN,fontWeight:600,marginBottom:3}},'💰 Savings vs SWIFT wire'),
+          React.createElement('div',{style:{fontSize:18,fontWeight:700,color:GRN}},'$'+settlement.savingsVsSwift+' saved'),
+          React.createElement('div',{style:{fontSize:11,color:TXS,marginTop:2}},'SWIFT ~3.5% · StableRoute 0.4% · Settles in minutes not days')
+        ),
+        React.createElement('div',{style:{display:'flex',gap:6,flexWrap:'wrap',marginBottom:14}},
+          React.createElement('span',{style:bdg('bnb')},'⬡ BNB Smart Chain'),
+          React.createElement('span',{style:bdg('default')},'Transak'),
+          React.createElement('span',{style:bdg('default')},'Yellow Card'),
+          React.createElement('span',{style:bdg('purple')},'🤖 AI-parsed')
+        ),
+        React.createElement('div',{style:Object.assign({},al('info'),{marginBottom:14})},
+          React.createElement('span',null,'🔒'),
+          React.createElement('span',null,'Rate locked '+countdown+'s · Chainlink validates USDT peg · Max 0.5% slippage')
+        ),
+        React.createElement('div',{style:{display:'flex',gap:10,flexWrap:'wrap'}},
+          React.createElement('button',{style:BTN('approve',expired),onClick:onApprove,disabled:expired},'✓ Approve & settle trade'),
+          React.createElement('button',{style:BTN('ghost'),onClick:onBack},'← Back')
+        )
+      )
+    )
+  );
+}
+
+/* ── SCREEN 3: PROCESSING ── */
+function Screen3(props){
+  var parsed=props.parsed,onDone=props.onDone;
+  var s=parsed.settlement,b=parsed.bill;
+  var steps=[
+    {id:1,title:'UPI payment initiated',desc:'₹'+s.inrRequired+' debit authorised via Transak on-ramp',seg:0,time:0},
+    {id:2,title:'Fiat → USDT conversion',desc:s.usdtAmount+' USDT BEP-20 minted on BNB Chain',seg:1,time:2200},
+    {id:3,title:'BNB Chain settlement',desc:'Settlement contract · PancakeSwap v4 · Chainlink oracle validating',seg:2,time:4400},
+    {id:4,title:'USDT → PHP off-ramp',desc:'Yellow Card disbursing '+s.phpDisplay+' to vendor bank',seg:3,time:6600},
+    {id:5,title:'Trade complete',desc:b.vendor_name+' receives '+s.phpDisplay+' · PaymentSettled event emitted',seg:4,time:8800},
+  ];
+  var _d=useState([1]);var done=_d[0],setDone=_d[1];
+  var _a=useState(0);var activeSeg=_a[0],setActiveSeg=_a[1];
+  useEffect(function(){
+    var timers=steps.slice(1).map(function(st){return setTimeout(function(){setDone(function(d){return d.concat([st.id]);});setActiveSeg(st.seg);},st.time);});
+    var fin=setTimeout(onDone,10500);
+    return function(){timers.forEach(clearTimeout);clearTimeout(fin);};
+  },[]);
+  var pct=Math.round((done.length/steps.length)*100);
+  return React.createElement('div',{className:'fade-in'},
+    React.createElement('div',{style:{marginBottom:24}},
+      React.createElement('div',{style:{fontSize:11,fontWeight:600,color:BNB,letterSpacing:'.1em',textTransform:'uppercase',marginBottom:8}},'⬡ Settlement in progress'),
+      React.createElement('div',{style:{fontSize:26,fontWeight:700,color:TXP,letterSpacing:'-.5px'}},'Processing on BNB Chain'),
+      React.createElement('div',{style:{fontSize:14,color:TXS,marginTop:6,lineHeight:1.6}},'Your trade is settling across UPI on-ramp, BNB Chain smart contract, and PHP off-ramp in real time.')
+    ),
+    React.createElement('div',{style:{display:'grid',gridTemplateColumns:'1fr 280px',gap:16,alignItems:'start'}},
+      React.createElement('div',{style:CARD},
+        React.createElement(FlowCanvas,{activeSeg:activeSeg}),
+        React.createElement('div',{style:{marginBottom:20}},
+          steps.map(function(st,i){
+            var isDone=done.indexOf(st.id)>=0,isActive=!isDone&&done.indexOf(st.id-1)>=0;
+            return React.createElement('div',{key:st.id,style:{display:'flex',gap:14,paddingBottom:i<steps.length-1?20:0}},
+              React.createElement('div',{style:{display:'flex',flexDirection:'column',alignItems:'center',width:20,flexShrink:0}},
+                React.createElement('div',{style:{width:18,height:18,borderRadius:'50%',flexShrink:0,background:isDone?TEAL:SURF2,border:'2px solid '+(isDone?TEAL:isActive?AMB:BRD),display:'flex',alignItems:'center',justifyContent:'center',boxShadow:isDone?'0 0 10px '+TEALG:isActive?'0 0 10px rgba(246,173,85,.33)':'none',transition:'all .4s',animation:isActive?'pulse 1s infinite':'none'}},
+                  isDone&&React.createElement('div',{style:{width:6,height:6,borderRadius:'50%',background:BG}}),
+                  isActive&&React.createElement('div',{style:{width:6,height:6,borderRadius:'50%',background:AMB}})
+                ),
+                i<steps.length-1&&React.createElement('div',{style:{flex:1,width:1,background:isDone?TEAL:BRD,marginTop:4,transition:'background .4s'}})
+              ),
+              React.createElement('div',{style:{flex:1,paddingBottom:i<steps.length-1?20:0}},
+                React.createElement('div',{style:{fontSize:13,fontWeight:isDone?600:isActive?500:400,color:isDone?TXP:isActive?AMB:TXS,transition:'all .3s'}},st.title),
+                React.createElement('div',{style:{fontSize:12,color:TXM,marginTop:2,lineHeight:1.5}},st.desc),
+                isDone&&React.createElement('div',{style:{fontSize:11,color:TEAL,marginTop:3,fontWeight:600}},'✓ Confirmed on BNB Chain'),
+                isActive&&React.createElement('div',{style:{fontSize:11,color:AMB,marginTop:3,fontWeight:500,animation:'pulse 1s infinite'}},'Processing…')
+              )
+            );
+          })
+        ),
+        React.createElement('div',null,
+          React.createElement('div',{style:{display:'flex',justifyContent:'space-between',marginBottom:6}},
+            React.createElement('span',{style:{fontSize:11,color:TXM}},'Settlement progress'),
+            React.createElement('span',{style:{fontSize:11,fontWeight:600,color:TEAL}},pct+'%')
+          ),
+          React.createElement('div',{style:{height:4,background:SURF2,borderRadius:2,overflow:'hidden'}},
+            React.createElement('div',{style:{width:pct+'%',height:'100%',background:'linear-gradient(90deg,'+TEAL+',#00FFD0)',borderRadius:2,transition:'width .6s ease',boxShadow:'0 0 10px '+TEALG}})
+          ),
+          React.createElement('div',{style:{fontSize:11,color:TXM,marginTop:6}},'Estimated: 2–4 minutes · Gas sponsored via ERC-2771 relayer')
+        )
+      ),
+      React.createElement('div',{style:{display:'flex',flexDirection:'column',gap:12}},
+        React.createElement('div',{style:CARD},
+          React.createElement('div',{style:{fontSize:10,color:TXM,textTransform:'uppercase',letterSpacing:'.08em',fontWeight:600,marginBottom:12}},'Transaction details'),
+          [['Invoice',b.invoice_number],['Vendor',b.vendor_name],['Currency',b.currency],['USDT',s.usdtAmount+' USDT'],['You pay','₹'+s.inrRequired],['They get',s.phpDisplay],['Fee','$'+s.feeUSD],['Oracle','Chainlink ✓']].map(function(row){
+            return React.createElement('div',{key:row[0],style:{display:'flex',alignItems:'flex-start',gap:8,marginBottom:8}},
+              React.createElement('span',{style:{fontSize:10,color:TXM,textTransform:'uppercase',letterSpacing:'.06em',fontWeight:600,minWidth:62,paddingTop:2,flexShrink:0}},row[0]),
+              React.createElement('span',{style:{fontSize:12,color:TXP}},row[1])
+            );
+          }),
+          React.createElement('div',{style:{marginTop:8}},React.createElement('span',{style:bdg('bnb')},'⬡ BNB Smart Chain'))
+        ),
+        React.createElement('div',{style:al('info')},React.createElement('span',{style:{fontSize:14,flexShrink:0}},'🔒'),React.createElement('span',null,'Rate locked at $'+s.totalPayableUSD+'. Chainlink validates USDT peg.')),
+        React.createElement('div',{style:Object.assign({},al('warn'),{marginTop:0})},React.createElement('span',{style:{fontSize:14,flexShrink:0}},'⏳'),React.createElement('span',null,'Do not close this page. Email confirmation on completion.'))
+      )
+    )
+  );
+}
+
+/* ── SCREEN 4: SETTLED ── */
+function Screen4(props){
+  var parsed=props.parsed,onReset=props.onReset;
+  var bill=parsed.bill,s=parsed.settlement;
+  var txHash='0x4f7a2b9c1e3d6f8a0b5c2e4f7a9b1c3d5e7f0a2b4c6d8e0f2a4b6c8d0e2f4a6b8c';
+  var now=new Date().toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'});
+  return React.createElement('div',{className:'fade-in'},
+    React.createElement('div',{style:{marginBottom:24}},
+      React.createElement('div',{style:{fontSize:11,fontWeight:600,color:GRN,letterSpacing:'.1em',textTransform:'uppercase',marginBottom:8}},'Trade settled ✓'),
+      React.createElement('div',{style:{fontSize:26,fontWeight:700,color:TXP,letterSpacing:'-.5px'}},'Payment complete'),
+      React.createElement('div',{style:{fontSize:14,color:TXS,marginTop:6,lineHeight:1.6}},bill.vendor_name+' has received '+s.phpDisplay+'. Settlement recorded on BNB Chain.')
+    ),
+    React.createElement('div',{style:Object.assign({},al('success'),{marginBottom:18,fontSize:13,padding:'14px 18px'})},
+      React.createElement('span',{style:{fontSize:22,flexShrink:0}},'✅'),
+      React.createElement('span',null,'Settlement complete in ',React.createElement('strong',null,'2 min 41 sec'),'. USDT settled on BNB Chain · PHP disbursed via Yellow Card · Vendor notified.')
+    ),
+    React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:12,marginBottom:16}},
+      [['You paid','₹'+s.inrRequired,'via UPI (Transak)',false],['Vendor received',s.phpDisplay,'bank transfer · PHP',false],['Stablecoin',s.usdtAmount+' USDT','BEP-20 · BNB Chain',false],['Fee saved','$'+s.savingsVsSwift,'vs SWIFT wire',true]].map(function(row){
+        return React.createElement('div',{key:row[0],style:MET},
+          React.createElement('div',{style:{fontSize:10,color:TXM,textTransform:'uppercase',letterSpacing:'.06em',fontWeight:600,marginBottom:6}},row[0]),
+          React.createElement('div',{style:{fontSize:18,fontWeight:700,color:row[3]?GRN:TXP}},row[1]),
+          React.createElement('div',{style:{fontSize:11,color:row[3]?GRN:TXS,marginTop:4}},row[2])
+        );
+      })
+    ),
+    React.createElement('div',{style:Object.assign({},CARD,{marginBottom:16})},
+      React.createElement('div',{style:{fontSize:14,fontWeight:600,color:TXP,marginBottom:14}},'🔗 On-chain record · BNB Smart Chain'),
+      React.createElement('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12,marginBottom:14}},
+        [['Invoice',bill.invoice_number],['Block','#48,291,047'],['Vendor',bill.vendor_name],['Network','BNB Smart Chain'],['Settled',now+' · IST'],['Oracle','Chainlink USDT/USD ✓'],['DEX','PancakeSwap v4'],['AI','claude-sonnet-4-6 ✓']].map(function(row){
+          return React.createElement('div',{key:row[0],style:{display:'flex',alignItems:'flex-start',gap:8}},
+            React.createElement('span',{style:{fontSize:10,color:TXM,textTransform:'uppercase',letterSpacing:'.06em',fontWeight:600,minWidth:66,paddingTop:2,flexShrink:0}},row[0]),
+            React.createElement('span',{style:{fontSize:12,color:TXP}},row[1])
+          );
+        })
+      ),
+      React.createElement('div',{style:{background:SURF2,border:'1px solid '+BRD,borderRadius:8,padding:'12px 14px',fontFamily:"'JetBrains Mono',monospace",fontSize:11,color:TXS,wordBreak:'break-all',lineHeight:1.7}},
+        React.createElement('div',{style:{fontSize:10,color:TXM,letterSpacing:'.08em',textTransform:'uppercase',marginBottom:5,fontFamily:'Space Grotesk'}},'Transaction hash'),txHash
+      ),
+      React.createElement('div',{style:{marginTop:10}},
+        React.createElement('a',{href:'https://bscscan.com',target:'_blank',rel:'noreferrer',style:{fontSize:12,color:TEAL,display:'inline-flex',alignItems:'center',gap:4,textDecoration:'none',fontWeight:600}},'↗ View on BscScan')
+      ),
+      React.createElement('div',{style:DIV}),
+      React.createElement('div',{style:{display:'flex',gap:10,flexWrap:'wrap'}},
+        React.createElement('button',{style:BTN('primary'),onClick:onReset},'+ New settlement'),
+        React.createElement('button',{style:BTN()},'↓ Export GST receipt'),
+        React.createElement('button',{style:BTN()},'📋 View history')
+      )
+    ),
+    React.createElement('div',{style:CARD},
+      React.createElement('div',{style:{fontSize:14,fontWeight:600,color:TXP,marginBottom:14}},'📊 Your trade stats this month'),
+      React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:12}},
+        [['Total settled','₹4,83,200','4 settlements'],['Avg time','2m 48s','vs 3–5 days SWIFT'],['Saved vs SWIFT','₹9,640','in wire fees']].map(function(row){
+          return React.createElement('div',{key:row[0],style:MET},
+            React.createElement('div',{style:{fontSize:10,color:TXM,textTransform:'uppercase',letterSpacing:'.06em',fontWeight:600,marginBottom:6}},row[0]),
+            React.createElement('div',{style:{fontSize:18,fontWeight:700,color:TXP}},row[1]),
+            React.createElement('div',{style:{fontSize:11,color:TXS,marginTop:4}},row[2])
+          );
+        })
+      )
+    )
+  );
+}
+
+/* ── APP ROOT ── */
+function App(){
+  var _s=useState(1);var step=_s[0],setStep=_s[1];
+  var _p=useState(null);var parsed=_p[0],setParsed=_p[1];
+  function handleParsed(data){setParsed(data);setStep(2);}
+  return React.createElement('div',{style:{display:'flex',height:'100vh',background:BG,overflow:'hidden'}},
+    React.createElement(Sidebar,{balance:4820}),
+    React.createElement('div',{style:{flex:1,overflow:'auto',padding:'28px 36px'}},
+      React.createElement(StepBar,{step:step}),
+      step===1&&React.createElement(Screen1,{onParsed:handleParsed}),
+      step===2&&parsed&&React.createElement(Screen2,{parsed:parsed,onApprove:function(){setStep(3);},onBack:function(){setStep(1);}}),
+      step===3&&parsed&&React.createElement(Screen3,{parsed:parsed,onDone:function(){setStep(4);}}),
+      step===4&&parsed&&React.createElement(Screen4,{parsed:parsed,onReset:function(){setParsed(null);setStep(1);}})
+    )
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+</script>
+</body>
+</html>
